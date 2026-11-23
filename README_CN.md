@@ -9,6 +9,7 @@
 * 支持任意类型的通用顶点，例如 `int` 或 `City`。
 * 图的特征和相应的验证，例如在无环图中进行循环检查。
 * 寻找路径或连通图的算法，例如最短路径或强连通图。
+* 识别码算法，包括贪心识别码、精确最小识别码和识别码验证。
 * 转换和表示的算法，例如传递闭包或拓扑排序。
 * 非递归图遍历的算法，例如 DFS 或 BFS。
 * 顶点和边可以包含可选的元数据，例如权重或自定义属性。
@@ -181,6 +182,54 @@ g := graph.New(graph.StringHash, graph.Weighted())
 
 mst, _ := graph.MinimumSpanningTree(g)
 ```
+
+## 查找最小识别码
+
+下面的无向图包含八个顶点和十二条边。
+
+![生成的 8 顶点图](examples/identifying-code/output/graph.svg)
+
+```go
+g := graph.New(graph.IntHash)
+
+for vertex := 1; vertex <= 8; vertex++ {
+    _ = g.AddVertex(vertex)
+}
+
+edges := [][2]int{
+    {1, 2}, {1, 4}, {2, 3}, {2, 4},
+    {2, 5}, {2, 7}, {2, 8}, {3, 7},
+    {4, 6}, {4, 7}, {5, 7}, {6, 8},
+}
+for _, edge := range edges {
+    _ = g.AddEdge(edge[0], edge[1])
+}
+
+code, err := graph.MinimumIdentifyingCode(g)
+if err != nil {
+    panic(err)
+}
+sort.Ints(code)
+
+valid, err := graph.IsIdentifyingCode(g, code)
+if err != nil {
+    panic(err)
+}
+
+fmt.Println(code)
+fmt.Println(valid)
+```
+
+一种可能的运行结果为：
+
+```
+[3 4 7 8]
+true
+```
+
+一个图可能存在多个最小识别码。本示例生成了下面这个大小为四的识别码：
+
+![最小识别码](examples/identifying-code/output/minimum-identifying-code.svg)
 
 ## 执行拓扑排序
 

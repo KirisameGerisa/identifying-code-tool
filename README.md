@@ -12,6 +12,7 @@ and visualizing them.
 * Generic vertices of any type, such as `int` or `City`.
 * Graph traits with corresponding validations, such as cycle checks in acyclic graphs.
 * Algorithms for finding paths or components, such as shortest paths or strongly connected components.
+* Identifying-code algorithms, including greedy identifying codes, exact minimum identifying codes, and code validation.
 * Algorithms for transformations and representations, such as transitive reduction or topological order.
 * Algorithms for non-recursive graph traversal, such as DFS or BFS.
 * Vertices and edges with optional metadata, such as weights or custom attributes.
@@ -184,6 +185,55 @@ g := graph.New(graph.StringHash, graph.Weighted())
 
 mst, _ := graph.MinimumSpanningTree(g)
 ```
+
+## Find a minimum identifying code
+
+The following undirected graph has eight vertices and twelve edges.
+
+![generated 8-vertex graph](examples/identifying-code/output/graph.svg)
+
+```go
+g := graph.New(graph.IntHash)
+
+for vertex := 1; vertex <= 8; vertex++ {
+    _ = g.AddVertex(vertex)
+}
+
+edges := [][2]int{
+    {1, 2}, {1, 4}, {2, 3}, {2, 4},
+    {2, 5}, {2, 7}, {2, 8}, {3, 7},
+    {4, 6}, {4, 7}, {5, 7}, {6, 8},
+}
+for _, edge := range edges {
+    _ = g.AddEdge(edge[0], edge[1])
+}
+
+code, err := graph.MinimumIdentifyingCode(g)
+if err != nil {
+    panic(err)
+}
+sort.Ints(code)
+
+valid, err := graph.IsIdentifyingCode(g, code)
+if err != nil {
+    panic(err)
+}
+
+fmt.Println(code)
+fmt.Println(valid)
+```
+
+One possible result is:
+
+```
+[3 4 7 8]
+true
+```
+
+A graph can have multiple minimum identifying codes. This example produced the
+following code of size four:
+
+![minimum identifying code](examples/identifying-code/output/minimum-identifying-code.svg)
 
 ## Perform a topological sort
 
