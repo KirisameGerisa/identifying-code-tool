@@ -12,7 +12,7 @@ and visualizing them.
 * Generic vertices of any type, such as `int` or `City`.
 * Graph traits with corresponding validations, such as cycle checks in acyclic graphs.
 * Algorithms for finding paths or components, such as shortest paths or strongly connected components.
-* Identifying-code algorithms, including greedy identifying codes, exact minimum identifying codes, and code validation.
+* Algorithms for identifying-code, including greedy identifying codes, exact minimum identifying codes, and code validation.
 * Algorithms for transformations and representations, such as transitive reduction or topological order.
 * Algorithms for non-recursive graph traversal, such as DFS or BFS.
 * Vertices and edges with optional metadata, such as weights or custom attributes.
