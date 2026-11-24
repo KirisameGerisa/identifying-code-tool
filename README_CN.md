@@ -187,7 +187,7 @@ mst, _ := graph.MinimumSpanningTree(g)
 
 下面的无向图包含八个顶点和十二条边。
 
-![生成的 8 顶点图](examples/identifying-code/output/graph.svg)
+![生成的 8 顶点图](img/identifying-code-graph.svg)
 
 ```go
 g := graph.New(graph.IntHash)
@@ -229,7 +229,7 @@ true
 
 一个图可能存在多个最小识别码。本示例生成了下面这个大小为四的识别码：
 
-![最小识别码](examples/identifying-code/output/minimum-identifying-code.svg)
+![最小识别码](img/minimum-identifying-code.svg)
 
 ## 执行拓扑排序
 

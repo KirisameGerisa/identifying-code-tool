@@ -190,7 +190,7 @@ mst, _ := graph.MinimumSpanningTree(g)
 
 The following undirected graph has eight vertices and twelve edges.
 
-![generated 8-vertex graph](examples/identifying-code/output/graph.svg)
+![generated 8-vertex graph](img/identifying-code-graph.svg)
 
 ```go
 g := graph.New(graph.IntHash)
@@ -233,7 +233,7 @@ true
 A graph can have multiple minimum identifying codes. This example produced the
 following code of size four:
 
-![minimum identifying code](examples/identifying-code/output/minimum-identifying-code.svg)
+![minimum identifying code](img/minimum-identifying-code.svg)
 
 ## Perform a topological sort
 
