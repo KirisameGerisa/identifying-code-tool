@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>识别码 · 图研究工作台</title><link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="logo">⌘</span><span>识别码<span class="brand-en">GRAPH AGENT</span></span></a>
+    <nav aria-label="主导航"><button class="nav active" data-view="workspace">工作台</button><button class="nav" data-view="memory">存储器</button><button class="nav" data-view="research">文献检索</button><a class="nav" href="/api/openapi.json" target="_blank" rel="noreferrer">API ↗</a></nav>
+    <span class="connection" id="connection">连接中</span>
+  </header>
+  <div class="page-title"><div><p class="eyebrow">GRAPH RESEARCH WORKSPACE</p><h1>让图论想法，成为可验证的图。</h1><p class="subtitle">描述条件，生成结构，计算识别码。每一张图都可以检查、保存与复现。</p></div><div class="runtime"><span class="status-dot"></span><span id="runtime">正在检查运行环境</span></div></div>
+  <main>
+    <section id="view-workspace" class="workspace view">
+      <aside class="chat-panel panel">
+        <div class="panel-title"><h2><span class="accent-icon">✦</span> 研究助手</h2><button class="text-button" id="newChat">新对话 ＋</button></div>
+        <div class="mode-note" id="modeNote">无需模型即可体验基础图生成。</div>
+        <div id="messages" class="messages" role="log" aria-live="polite"><div class="message agent"><span class="speaker">GRAPH AGENT</span><p>你好，我可以把图的条件转成可验证的结果。想从哪一种图开始？</p></div></div>
+        <div class="prompt-examples"><p class="field-label">试试这样提问</p><button data-example="生成5个8个顶点且不包含三角形的一般图">8 个顶点，无三角形，5 张不同的图 <span>↗</span></button><button data-example="生成3个10个顶点的连通图">10 个顶点的连通图，生成 3 张 <span>↗</span></button></div>
+        <form id="chatForm" class="composer"><label class="sr-only" for="prompt">任务描述</label><textarea id="prompt" rows="3" placeholder="描述你想生成或分析的图…"></textarea><div class="composer-footer"><span>Ctrl + Enter 发送</span><button id="send" type="submit">执行任务 <span>↑</span></button></div></form>
+        <details class="manual"><summary>使用明确的图约束</summary><form id="generateForm"><div class="form-grid"><label>顶点数<input id="vertices" type="number" min="1" max="64" value="8" required></label><label>图数量<input id="graphCount" type="number" min="1" max="20" value="5" required></label></div><label class="check"><input id="triangleFree" type="checkbox" checked> 不包含三角形</label><label class="check"><input id="connected" type="checkbox"> 必须连通</label><button class="secondary" type="submit">按约束生成</button></form></details>
+      </aside>
+      <section class="results">
+        <div class="result-header"><div><p class="eyebrow">EXPERIMENT OUTPUT</p><h2>生成结果 <span id="resultCount" class="counter">0</span></h2></div><button id="downloadAll" class="secondary" disabled>导出任务 JSON ↓</button></div>
+        <div class="metrics"><div><span class="metric-label">已生成图</span><strong id="metricGraphs">—</strong></div><div><span class="metric-label">顶点数量 / 图</span><strong id="metricVertices">—</strong></div><div><span class="metric-label">三角形总数</span><strong id="metricTriangles">—</strong></div><div><span class="metric-label">结果验证</span><strong class="verified" id="metricValid">待执行</strong></div></div>
+        <div id="taskStatus" class="task-status" role="status">所有结果均通过原项目图工具创建，可导出 SVG、DOT 和 Go 程序。</div>
+        <div id="empty" class="empty-state panel"><svg viewBox="0 0 220 150" aria-hidden="true"><path d="M110 20 180 65 155 130 65 130 40 65Z M110 20 65 130 M180 65 65 130 M40 65 155 130"/><g><circle cx="110" cy="20" r="9"/><circle cx="180" cy="65" r="9"/><circle cx="155" cy="130" r="9"/><circle cx="65" cy="130" r="9"/><circle cx="40" cy="65" r="9"/></g></svg><h3>从一个条件开始探索</h3><p>在左侧描述你需要的图，或选择示例。<br>这里将展示图结构、验证结果和可复现代码。</p><div class="empty-tags"><span>自然语言描述</span><span>逐图验证</span><span>持久保存</span></div></div>
+        <div id="graphs" class="graph-grid"></div>
+      </section>
+    </section>
+    <section id="view-memory" class="view memory-view" hidden><div class="panel"><div class="panel-title"><h2>持久存储器</h2><button id="refresh" class="secondary">刷新</button></div><p class="muted">保存、读取和更新命令、程序、图、图片以及任意 JSON。调试数据与正式数据分开保存。</p><div class="memory-controls"><label>筛选类型<select id="kindFilter"><option value="">所有内容</option><option>command</option><option>program</option><option>graph</option><option>image</option><option>note</option></select></label><label>搜索名称<input id="memorySearch" placeholder="名称、ID 或类型"></label></div><div id="store" class="store-list"></div></div><form id="memoryForm" class="panel"><h2>写入 / 编辑内容</h2><input id="artifactID" type="hidden"><label>名称<input id="artifactName" required placeholder="例如：无三角形图构造.go"></label><label>类型<select id="artifactKind"><option>note</option><option>command</option><option>program</option><option>graph</option><option>image</option></select></label><label>内容（文本或 JSON）<textarea id="artifactContent" rows="15" required placeholder="粘贴命令、程序或 JSON…"></textarea></label><label>或导入文件<input id="artifactFile" type="file"></label><div class="actions"><button type="submit">保存内容</button><button id="clearMemory" class="secondary" type="button">新建</button></div><p id="memoryStatus" role="status" class="muted"></p></form></section>
+    <section id="view-research" class="view panel" hidden><div class="panel-title"><h2>文献与方法</h2><span id="searchMode" class="pill">正在检查来源</span></div><p class="muted">输入研究关键词。离线参考资料和在线检索结果会明确区分；可保存到存储器。</p><form id="searchForm" class="search-form"><label class="sr-only" for="searchQuery">文献关键词</label><input id="searchQuery" required placeholder="例如：triangle-free graphs identifying codes"><button id="search" type="submit">搜索文献</button></form><div id="literature"></div></section>
+  </main>
+  <dialog id="inspector"><div class="inspector-top"><div><p class="eyebrow">REPRODUCIBLE OUTPUT</p><h2 id="inspectTitle">图与生成程序</h2></div><button id="closeInspector" class="secondary">关闭 ×</button></div><div class="inspector-content"><aside><div id="inspectGraph"></div><p id="inspectStats" class="muted"></p><div class="actions"><button id="downloadSVG" class="secondary">SVG ↓</button><button id="downloadDOT" class="secondary">DOT ↓</button></div><p class="muted">程序使用本项目原有 graph / draw 包重建同一张图，输出 DOT。</p><button id="saveProgram" class="secondary">保存程序到存储器</button><p id="inspectStatus" class="muted" role="status"></p></aside><section><div class="code-tabs"><button class="active" data-code="go_source">Go 程序</button><button data-code="dot">DOT</button><button data-code="edges">边列表</button><button id="downloadCode">下载当前内容 ↓</button></div><pre id="sourceCode"><code></code></pre></section></div></dialog>
+  <footer>识别码工具 <span>·</span> 图结构 / 识别码 / 可复现实验 <span class="footer-right" id="profile">本地工作区</span></footer>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

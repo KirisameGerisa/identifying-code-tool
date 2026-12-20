@@ -15,3 +15,12 @@
 # vendor/
 
 .idea/
+
+# Local agent runtime, secrets, generated data, and portable tooling
+agent-data/
+.debug-agent/
+.tools/
+bin/
+.env
+.env.*
+!.env.example

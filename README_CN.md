@@ -440,3 +440,68 @@ g := graph.NewWithStore(graph.IntHash, myStore)
 # 文档
 
 完整文档可在以下位置找到： [pkg.go.dev](https://pkg.go.dev/github.com/dominikbraun/graph).
+
+## Agent 模式：对话、可视化、API 与存储
+
+项目现在同时提供一个可直接启动的图 Agent。它仍然调用本项目原有的
+`graph` 和 `draw` 包来创建图、验证识别码并生成 DOT；新增部分负责对话式
+解析、约束生成、网页展示和工具编排。
+
+在安装 Go 1.18 或更高版本后运行：
+
+```powershell
+go run ./agent/cmd/agent -addr :8080 -store agent-data/store.json
+```
+
+然后打开 <http://localhost:8080/>。网页包含对话框、图形 SVG 预览、DOT 文本、
+识别码结果、文献搜索和存储器列表。存储器是 JSON 文件，可保存任意 JSON 内容，
+因此命令、程序源码和生成的图都能通过同一套接口管理。
+
+关键接口示例：
+
+```powershell
+# 对话式执行：返回并保存 5 个 8 顶点无三角形图
+Invoke-RestMethod http://localhost:8080/api/chat -Method Post -ContentType 'application/json' -Body '{"message":"生成5个8个顶点且不包含三角形的一般图","seed":42}'
+
+# 直接按 JSON 约束生成图
+Invoke-RestMethod http://localhost:8080/api/graphs/generate -Method Post -ContentType 'application/json' -Body '{"vertices":8,"count":5,"triangle_free":true,"store":true,"seed":42}'
+
+# 调用原项目识别码算法分析已有图
+Invoke-RestMethod http://localhost:8080/api/graphs/analyze -Method Post -ContentType 'application/json' -Body '{"vertices":[1,2,3,4],"edges":[{"source":1,"target":2},{"source":2,"target":3},{"source":3,"target":4},{"source":4,"target":1}],"operation":"all"}'
+
+# 保存任意命令、程序或 JSON 数据
+Invoke-RestMethod http://localhost:8080/api/store -Method Post -ContentType 'application/json' -Body '{"kind":"program","name":"example.go","content":"package main"}'
+
+# 搜索文献（默认离线参考文献，也支持在线适配器）
+Invoke-RestMethod http://localhost:8080/api/search -Method Post -ContentType 'application/json' -Body '{"query":"identifying codes in graphs","limit":5}'
+```
+
+对话是有会话上下文的。把第一轮返回的 `session_id` 带到下一轮，就可以继续操作同一批图：
+
+```powershell
+$first = Invoke-RestMethod http://localhost:8080/api/chat -Method Post -ContentType 'application/json' -Body '{"message":"生成5个8个顶点且不包含三角形的一般图","seed":42}'
+$followup = Invoke-RestMethod http://localhost:8080/api/chat -Method Post -ContentType 'application/json' -Body (@{message='高亮图1和图2的识别码';session_id=$first.session_id} | ConvertTo-Json)
+$followup.highlights
+```
+
+追问会重新调用原项目的 `IsIdentifyingCode` 验证器；没有识别码的图只会返回明确原因，
+不会把普通顶点误标成识别码。页面中的高亮结果也保留原图的边、编号和图 ID。
+
+`GET /api/openapi.json` 提供接口概览。默认搜索器是离线参考文献，避免没有网络时
+任务失败；如需在线搜索，可运行：
+
+```powershell
+go run ./agent/cmd/agent -search-url 'https://api.openalex.org/works'
+```
+
+如果配置了 OpenAI-compatible chat-completions 服务，还可以启用受限模型工具调用：
+
+```powershell
+$env:GRAPH_AGENT_MODEL_URL = 'https://api.example.com/v1'
+$env:GRAPH_AGENT_MODEL = 'your-model'
+$env:GRAPH_AGENT_API_KEY = 'your-key'
+go run ./agent/cmd/agent
+```
+
+模型只能调用生成、分析、文献搜索和 Agent 存储器工具，不会执行任意 shell 命令；
+程序源码会被保存和返回，但不会被 Agent 自动执行。
