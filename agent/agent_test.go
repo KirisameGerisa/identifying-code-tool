@@ -28,8 +28,12 @@ func testService(t *testing.T) *Service {
 
 func TestParsePrompt(t *testing.T) {
 	req := ParsePrompt("生成5个连接方式不同的8个顶点但是不包含三角形的一般图")
-	if req.Vertices != 8 || req.Count != 5 || !req.TriangleFree || req.Connected {
+	if req.Vertices != 8 || req.Count != 5 || !req.TriangleFree || !req.Connected || req.AllowDisconnected {
 		t.Fatalf("unexpected parsed request: %+v", req)
+	}
+	nonconnected := ParsePrompt("生成4个8顶点的非连通图")
+	if nonconnected.Connected || !nonconnected.AllowDisconnected {
+		t.Fatalf("explicit nonconnected request was ignored: %+v", nonconnected)
 	}
 }
 
@@ -44,6 +48,12 @@ func TestGenerateTriangleFreeDistinctGraphs(t *testing.T) {
 	}
 	seen := make(map[string]bool)
 	for _, graph := range graphs {
+		if !graph.Connected {
+			t.Fatalf("default graph generation must be connected: %+v", graph.Edges)
+		}
+		if !graph.Connected {
+			t.Fatalf("default graph generation must be connected: %+v", graph.Edges)
+		}
 		if graph.TriangleCount != 0 {
 			t.Fatalf("graph contains triangles: %+v", graph)
 		}
@@ -199,8 +209,10 @@ func TestResponsesModelToolRoundTrip(t *testing.T) {
 		}
 		requests++
 		if requests == 1 {
-			fmt.Fprint(w, `{"output":[{"type":"function_call","call_id":"call-1","name":"generate_graphs","arguments":"{\"vertices\":8,\"count\":5,\"triangle_free\":true,\"connected\":true}"}]}`)
-		} else if requests == 3 {
+			fmt.Fprint(w, `{"output":[{"type":"function_call","call_id":"call-0","name":"project_programs","arguments":"{}"}]}`)
+		} else if requests == 2 {
+			fmt.Fprint(w, `{"output":[{"type":"function_call","call_id":"call-1","name":"generate_graphs","arguments":"{\"vertices\":8,\"count\":5,\"triangle_free\":true}"}]}`)
+		} else if requests == 4 {
 			fmt.Fprint(w, `{"output":[{"type":"function_call","call_id":"call-2","name":"highlight_graphs","arguments":"{\"graph_indices\":[1,2]}"}]}`)
 		} else {
 			fmt.Fprint(w, `{"output":[{"type":"message","content":[{"type":"output_text","text":"工具任务已完成。"}]}]}`)
@@ -215,14 +227,19 @@ func TestResponsesModelToolRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.Mode != "model" || len(first.Graphs) != 5 {
+	if first.Mode != "model" || len(first.Graphs) != 5 || len(first.Tools) != 2 || first.Tools[0].Name != "project_programs" || first.Tools[1].Name != "generate_graphs" {
 		t.Fatal("model output not collected")
+	}
+	for _, g := range first.Graphs {
+		if !g.Connected || g.TriangleCount != 0 {
+			t.Fatalf("default graph constraints failed: %+v", g.Edges)
+		}
 	}
 	second, err := s.Chat(context.Background(), ChatRequest{Message: "高亮图1和图2的识别码", SessionID: first.SessionID})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(second.Highlights) != 2 || !second.Highlights[0].Valid || !second.Highlights[1].Valid || requests != 4 {
+	if len(second.Highlights) != 2 || !second.Highlights[0].Valid || !second.Highlights[1].Valid || requests != 5 {
 		t.Fatalf("model highlight tool failed: %+v", second)
 	}
 }

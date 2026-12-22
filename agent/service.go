@@ -18,6 +18,7 @@ type Config struct {
 	Profile     string
 	Literature  LiteratureSearcher
 	Model       *ModelConfig
+	ProjectDir  string
 }
 
 type Service struct {
@@ -28,6 +29,7 @@ type Service struct {
 	maxGraphs   int
 	sessionMu   sync.Mutex
 	profile     string
+	projectDir  string
 }
 
 func New(cfg Config) (*Service, error) {
@@ -66,7 +68,7 @@ func New(cfg Config) (*Service, error) {
 	if cfg.Profile == "" {
 		cfg.Profile = "local"
 	}
-	return &Service{store: store, searcher: searcher, model: model, maxVertices: cfg.MaxVertices, maxGraphs: cfg.MaxGraphs, profile: cfg.Profile}, nil
+	return &Service{store: store, searcher: searcher, model: model, maxVertices: cfg.MaxVertices, maxGraphs: cfg.MaxGraphs, profile: cfg.Profile, projectDir: findProjectRoot(cfg.ProjectDir)}, nil
 }
 
 func (s *Service) Store() *Store { return s.store }
@@ -211,7 +213,7 @@ func ParsePrompt(message string) GenerateRequest {
 		return strconv.Itoa(value)
 	})
 	lower := strings.ToLower(message)
-	req := GenerateRequest{Count: 1}
+	req := GenerateRequest{Count: 1, Connected: true}
 	if match := vertexPattern.FindStringSubmatch(lower); len(match) > 1 {
 		req.Vertices, _ = strconv.Atoi(match[1])
 	}
@@ -222,11 +224,17 @@ func ParsePrompt(message string) GenerateRequest {
 		req.Count, _ = strconv.Atoi(match[1])
 	}
 	req.TriangleFree = regexp.MustCompile(`(?:不包含|不含|没有|无)\s*(?:3角形|三角形)|triangle[- ]free|no triangles?|without triangles?`).MatchString(lower)
-	req.Connected = regexp.MustCompile(`连通|connected`).MatchString(lower) && !regexp.MustCompile(`不连通|disconnected|not connected|不要求连通|无需连通`).MatchString(lower)
+	if regexp.MustCompile(`不连通|非连通|disconnected|non-connected|not connected|不要求连通|无需连通|允许非连通`).MatchString(lower) {
+		req.AllowDisconnected = true
+		req.Connected = false
+	} else if regexp.MustCompile(`连通|connected`).MatchString(lower) {
+		req.Connected = true
+	}
 	req.Bipartite = regexp.MustCompile(`二分图|2分图|bipartite`).MatchString(lower)
 	req.Acyclic = regexp.MustCompile(`无环|树|acyclic|\btree\b`).MatchString(lower)
 	if req.Acyclic && regexp.MustCompile(`树|\btree\b`).MatchString(lower) {
 		req.Connected = true
+		req.AllowDisconnected = false
 	}
 	if m := regexp.MustCompile(`(?:至少|不少于|at least)\s*(\d+)\s*(?:条边|edges?)`).FindStringSubmatch(lower); len(m) > 1 {
 		req.MinEdges, _ = strconv.Atoi(m[1])
@@ -246,7 +254,7 @@ func ParsePrompt(message string) GenerateRequest {
 }
 
 func unsupportedLocal(message string) bool {
-	return regexp.MustCompile(`平面|哈密|欧拉|正则|色数|直径|围长|最大度|最小度|度数|不连通|disconnected|planar|regular|hamilton|euler|diameter|girth|不含[四五六七八九]|不含[456789]|[456789]角形`).MatchString(strings.ToLower(message))
+	return regexp.MustCompile(`平面|哈密|欧拉|正则|色数|直径|围长|最大度|最小度|度数|planar|regular|hamilton|euler|diameter|girth|不含[四五六七八九]|不含[456789]|[456789]角形`).MatchString(strings.ToLower(message))
 }
 func wantsLiterature(message string) bool {
 	return regexp.MustCompile(`文献|论文|参考|literature|paper`).MatchString(strings.ToLower(message))

@@ -16,8 +16,9 @@ func main() {
 	modelName := flag.String("model", "gpt-5.6-sol", "debug model name")
 	modelURL := flag.String("model-url", os.Getenv("GRAPH_AGENT_MODEL_URL"), "OpenAI-compatible chat-completions base URL; omit for offline local planner")
 	wireAPI := flag.String("wire-api", os.Getenv("GRAPH_AGENT_WIRE_API"), "responses or chat/completions")
+	projectDir := flag.String("project", "", "source directory for reuse/copy tools; defaults to repository root")
 	flag.Parse()
-	cfg := agent.Config{StorePath: *storePath, Profile: "isolated-debug"}
+	cfg := agent.Config{StorePath: *storePath, Profile: "isolated-debug", ProjectDir: *projectDir}
 	if *modelURL != "" {
 		cfg.Model = &agent.ModelConfig{URL: *modelURL, Model: *modelName, APIKey: os.Getenv("GRAPH_AGENT_API_KEY"), WireAPI: *wireAPI}
 	}

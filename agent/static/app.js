@@ -48,6 +48,7 @@ function showGraphs(graphs) {
     const selected=(g.highlight_vertices||[]).length>0;
     card.innerHTML='<h3>图 '+Number(g.index)+(selected?' <span class="highlight-tag">识别码已高亮</span>':'')+'</h3><div class="graph-meta">'+g.vertices.length+' 顶点 · '+g.edges.length+' 条边 · 三角形 '+g.triangle_count+' · '+(g.connected?'连通':'非连通')+'</div>'+graphSVG(g)+'<p class="hint" title="'+esc(g.identifying_code_error||'')+'">'+method+' <b>'+esc(code)+'</b></p><div class="card-actions"><button class="secondary" data-inspect="'+index+'">代码 / DOT ↗</button><button class="secondary" data-svg="'+index+'">SVG ↓</button></div>';
     card.querySelector('[data-inspect]').onclick=()=>inspect(g);
+    if(g.code_inspection){const report=document.createElement('details');report.className='code-audit';report.innerHTML='<summary>识别码逐点复核：'+(g.code_inspection.valid?'通过':'不通过')+'</summary><table><thead><tr><th>u</th><th>B(u)（含 u）</th><th>B(u)∩S</th></tr></thead><tbody>'+g.code_inspection.signatures.map(x=>'<tr><td>'+esc(x.vertex)+'</td><td>'+esc(JSON.stringify(x.closed_neighborhood))+'</td><td>'+esc(JSON.stringify(x.intersection))+'</td></tr>').join('')+'</tbody></table><p>'+esc(g.code_inspection.empty_vertices.length?'未支配顶点：'+JSON.stringify(g.code_inspection.empty_vertices):'')+'</p><p>'+esc(g.code_inspection.overlaps.map(x=>'顶点 '+x.u+'、'+x.v+' 的交集重复包含 '+JSON.stringify(x.shared)).join('；')||'无交集冲突')+'</p>';card.append(report);}
     card.querySelector('[data-svg]').onclick=()=>download(g.id+'.svg',g.svg,'image/svg+xml');
     $('graphs').append(card);
   });
@@ -56,8 +57,9 @@ function applyResult(data) {
   if(data.session_id){state.session=data.session_id;localStorage.setItem('graph-agent-session',state.session);}
   state.result=data;
   if(data.graphs?.length)showGraphs(data.graphs);
-  if(data.highlights?.length){state.highlights=data.highlights;$('taskStatus').textContent=data.highlights.map(h=>'图'+h.graph_index+'：'+(h.valid?JSON.stringify(h.identifying_code)+' 已高亮':h.error)).join('；');}
-  else if(data.graphs?.length){$('taskStatus').textContent='已完成 · '+data.graphs.length+' 张图 · 条件逐图检查 · 两两非同构 · 已保存到当前存储器';}
+  const trace=(data.tools||[]).map(t=>t.name+' ✓').join(' → ');
+  if(data.highlights?.length){state.highlights=data.highlights;$('taskStatus').textContent=data.highlights.map(h=>'图'+h.graph_index+'：'+(h.valid?JSON.stringify(h.identifying_code)+' 已高亮':h.error)).join('；')+(trace?' · 实际调用：'+trace:'');}
+  else if(data.graphs?.length){$('taskStatus').textContent='已完成 · '+data.graphs.length+' 张图 · 逐图验证 · 两两非同构 · '+data.graphs.filter(g=>g.connected).length+' 张连通'+(trace?' · 实际调用：'+trace:'');}
   if(data.literature?.length)showLiterature(data.literature);
 }
 async function send(event) {

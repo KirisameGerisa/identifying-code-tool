@@ -2,6 +2,7 @@ package agent
 
 import (
 	"embed"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -28,6 +29,8 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("/api/search", s.handleSearch)
 	mux.HandleFunc("/api/store", s.handleStore)
 	mux.HandleFunc("/api/store/", s.handleStoreItem)
+	mux.HandleFunc("/api/programs", s.handlePrograms)
+	mux.HandleFunc("/api/programs/package", s.handlePackageProgram)
 	mux.HandleFunc("/api/openapi.json", s.handleOpenAPI)
 	return withCORS(mux)
 }
@@ -207,6 +210,37 @@ func (s *Service) handleStore(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleStoreItem(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/download") {
+		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/store/"), "/download")
+		artifact, ok := s.store.Get(id)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		if artifact.Kind != "program" || artifact.Metadata["format"] != "zip" {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("artifact is not a stored program ZIP"))
+			return
+		}
+		data, err := json.Marshal(artifact.Content)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		var pkg StoredProgramPackage
+		if err := json.Unmarshal(data, &pkg); err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		archive, err := base64.StdEncoding.DecodeString(pkg.ArchiveBase64)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/zip")
+		w.Header().Set("Content-Disposition", `attachment; filename="project-program-copy.zip"`)
+		_, _ = w.Write(archive)
+		return
+	}
 	id, err := url.PathUnescape(strings.TrimPrefix(r.URL.Path, "/api/store/"))
 	if err != nil || id == "" {
 		http.NotFound(w, r)
@@ -236,17 +270,55 @@ func (s *Service) handleStoreItem(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (s *Service) handlePrograms(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	if name := r.URL.Query().Get("path"); name != "" {
+		source, err := s.ProjectSource(name)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"path": name, "source": source})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"programs": projectProgramList(), "behavior_rules": behaviorRules})
+}
+
+func (s *Service) handlePackageProgram(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	var request ProgramPackageRequest
+	if err := decodeJSON(r, &request); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	artifact, err := s.PackageProgram(request)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, artifact)
+}
+
 func (s *Service) handleOpenAPI(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"openapi": "3.0.3",
 		"info":    map[string]any{"title": "Identifying Code Graph Agent API", "version": "0.1.0"},
 		"paths": map[string]any{
-			"/api/chat":            map[string]any{"post": map[string]any{"summary": "对话式规划并执行图任务"}},
-			"/api/graphs/generate": map[string]any{"post": map[string]any{"summary": "生成满足约束的图"}},
-			"/api/graphs/analyze":  map[string]any{"post": map[string]any{"summary": "调用原图算法分析已有图"}},
-			"/api/search":          map[string]any{"post": map[string]any{"summary": "搜索图论文献"}},
-			"/api/store":           map[string]any{"get": map[string]any{"summary": "列出存储器内容"}, "post": map[string]any{"summary": "保存任意 JSON 内容"}},
-			"/api/store/{id}":      map[string]any{"get": map[string]any{"summary": "读取内容"}, "delete": map[string]any{"summary": "删除内容"}},
+			"/api/chat":                map[string]any{"post": map[string]any{"summary": "对话式规划并执行图任务"}},
+			"/api/graphs/generate":     map[string]any{"post": map[string]any{"summary": "生成满足约束的图"}},
+			"/api/graphs/analyze":      map[string]any{"post": map[string]any{"summary": "调用原图算法分析已有图"}},
+			"/api/search":              map[string]any{"post": map[string]any{"summary": "搜索图论文献"}},
+			"/api/store":               map[string]any{"get": map[string]any{"summary": "列出存储器内容"}, "post": map[string]any{"summary": "保存任意 JSON 内容"}},
+			"/api/store/{id}":          map[string]any{"get": map[string]any{"summary": "读取内容"}, "delete": map[string]any{"summary": "删除内容"}},
+			"/api/programs":            map[string]any{"get": map[string]any{"summary": "List reusable project algorithms or read one allowlisted source file"}},
+			"/api/programs/package":    map[string]any{"post": map[string]any{"summary": "Copy and adapt a project algorithm into a stored ZIP without execution"}},
+			"/api/store/{id}/download": map[string]any{"get": map[string]any{"summary": "Download a stored copied-program ZIP"}},
 		},
 	})
 }

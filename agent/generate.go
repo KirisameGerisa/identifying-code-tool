@@ -24,6 +24,7 @@ type GenerateRequest struct {
 	Count                  int    `json:"count"`
 	TriangleFree           bool   `json:"triangle_free"`
 	Connected              bool   `json:"connected"`
+	AllowDisconnected      bool   `json:"allow_disconnected,omitempty"`
 	Bipartite              bool   `json:"bipartite"`
 	Acyclic                bool   `json:"acyclic"`
 	Edges                  *int   `json:"edges,omitempty"`
@@ -69,6 +70,11 @@ func (s *Service) GenerateGraphs(req GenerateRequest) ([]GraphArtifact, error) {
 }
 
 func (s *Service) GenerateGraphsContext(parent context.Context, req GenerateRequest) ([]GraphArtifact, error) {
+	// Connected graphs are the default. Nonconnected results are considered
+	// only when the caller explicitly opts in with allow_disconnected.
+	if !req.AllowDisconnected {
+		req.Connected = true
+	}
 	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
 	defer cancel()
 	if req.Vertices < 1 || req.Vertices > s.maxVertices || req.Count < 1 || req.Count > s.maxGraphs {
