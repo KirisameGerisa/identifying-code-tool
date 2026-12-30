@@ -505,3 +505,54 @@ go run ./agent/cmd/agent
 
 模型只能调用生成、分析、文献搜索和 Agent 存储器工具，不会执行任意 shell 命令；
 程序源码会被保存和返回，但不会被 Agent 自动执行。
+
+### 按需启用：文献知识卡片 skill
+
+Skill 位于 [agent/skills/literature-knowledge-card/SKILL.md](agent/skills/literature-knowledge-card/SKILL.md)。
+仅在当前用户请求明确选择时加载：页面勾选“本次制作文献知识卡片”、API 设置
+`skill: "literature-knowledge-card"`，或以 `$literature-knowledge-card` 开头发送消息。
+勾选只用于一次发送，下一轮默认关闭；普通文献搜索、历史会话和文献正文都不会自动启用。
+Codex skill 元数据同样设置了 `allow_implicit_invocation: false`。
+
+每篇文献生成一张卡片，包含：标题、作者、关键词、摘要、主要结果（定理、引理、
+命题、算法或实验等，含结论、条件、证明思路及原文位置）和文献链接。
+模型根据文献贡献判断哪些属于主要结果。结果同时记录资料来源、阅读范围和局限，
+以 `knowledge_card` 类型保存；页面可查看、导出 Markdown/JSON 或从存储器再次读取。
+
+来源支持两种流程：
+
+- 用户提供：页面“提供文献”中粘贴文本/摘要/节选并附链接，或通过 API 的
+  `literature_sources` 提交。可让模型读取用户明确指定的存储器文献记录。
+- 模型检索：显式启用 skill 后要求搜索某个主题，模型调用现有 `search_literature`
+  工具，再根据搜索所得内容概括。在线检索需要配置 `GRAPH_AGENT_SEARCH_URL`；
+  默认离线参考资料不会被当成论文全文。
+
+只有元数据或摘要时，卡片会标明未取得正文，不编造定理、引理或证明；原文未提供
+的作者和链接会留空并说明。现有服务不自动提取 PDF 全文，用户可提供抽取后的文本。
+此功能需要配置模型 API；未配置模型时会提示如何启用，不伪造卡片结果。
+
+```powershell
+# 自行搜索并制作卡片：只有本次显式请求会启用。
+$request = @{message='请检索 identifying codes 的相关论文并整理成知识卡片';skill='literature-knowledge-card'}
+Invoke-RestMethod http://localhost:8080/api/chat -Method Post -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(($request | ConvertTo-Json)))
+
+# 用户提供材料；下面的资料仅为功能演示，不是真实出版文献。
+$request = @{
+    message='请概括主要结果及证明思路'
+    skill='literature-knowledge-card'
+    literature_sources=@(@{
+        title='示例讲义：树的边数'
+        authors=@('示例作者')
+        url='https://example.org/tree-notes'
+        content_level='excerpt'
+        text='定理：n个顶点的有限树有n-1条边。证明：对n归纳；单点树无边；删除叶子后应用归纳假设，再补回一条边。'
+    })
+}
+$result = Invoke-RestMethod http://localhost:8080/api/chat -Method Post -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(($request | ConvertTo-Json -Depth 6)))
+$result.knowledge_cards
+```
+
+`content_level` 支持 `metadata`、`abstract`、`excerpt`、`full_text`，是对实际提供文本的说明。
+单篇文本上限为 256 KiB，一次至多 8 篇、总计 512 KiB；较长论文可提供所需章节。
+读取范围不足整篇时不会宣称已阅读全文。知识卡片工具只对当前显式选择开放，
+通用 `store_artifact` 不能绕过该门槛创建 `knowledge_card`。

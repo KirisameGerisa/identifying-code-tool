@@ -74,9 +74,11 @@ func New(cfg Config) (*Service, error) {
 func (s *Service) Store() *Store { return s.store }
 
 type ChatRequest struct {
-	Message   string `json:"message"`
-	SessionID string `json:"session_id,omitempty"`
-	Seed      int64  `json:"seed,omitempty"`
+	Message           string             `json:"message"`
+	SessionID         string             `json:"session_id,omitempty"`
+	Seed              int64              `json:"seed,omitempty"`
+	Skill             string             `json:"skill,omitempty"`
+	LiteratureSources []LiteratureSource `json:"literature_sources,omitempty"`
 }
 type ToolTrace struct {
 	Name   string `json:"name"`
@@ -91,21 +93,26 @@ type HighlightResult struct {
 	Color           string `json:"color"`
 }
 type ChatResponse struct {
-	Reply       string            `json:"reply"`
-	SessionID   string            `json:"session_id"`
-	Mode        string            `json:"mode"`
-	Request     GenerateRequest   `json:"request"`
-	Graphs      []GraphArtifact   `json:"graphs,omitempty"`
-	Literature  []LiteratureItem  `json:"literature,omitempty"`
-	ArtifactIDs []string          `json:"artifact_ids,omitempty"`
-	Tools       []ToolTrace       `json:"tools,omitempty"`
-	Highlights  []HighlightResult `json:"highlights,omitempty"`
+	Reply          string            `json:"reply"`
+	SessionID      string            `json:"session_id"`
+	Mode           string            `json:"mode"`
+	Request        GenerateRequest   `json:"request"`
+	Graphs         []GraphArtifact   `json:"graphs,omitempty"`
+	Literature     []LiteratureItem  `json:"literature,omitempty"`
+	ArtifactIDs    []string          `json:"artifact_ids,omitempty"`
+	Tools          []ToolTrace       `json:"tools,omitempty"`
+	Highlights     []HighlightResult `json:"highlights,omitempty"`
+	KnowledgeCards []KnowledgeCard   `json:"knowledge_cards,omitempty"`
+	ActiveSkill    string            `json:"active_skill,omitempty"`
 }
 
 func (s *Service) Chat(ctx context.Context, req ChatRequest) (ChatResponse, error) {
 	req.Message = strings.TrimSpace(req.Message)
 	if req.Message == "" || len(req.Message) > 16000 {
 		return ChatResponse{}, fmt.Errorf("消息须为 1–16000 字节")
+	}
+	if err := normalizeSkillRequest(&req); err != nil {
+		return ChatResponse{}, err
 	}
 	if req.SessionID == "" {
 		var err error
@@ -141,11 +148,18 @@ func (s *Service) Chat(ctx context.Context, req ChatRequest) (ChatResponse, erro
 		}
 	}
 	response.SessionID = req.SessionID
+	response.ActiveSkill = req.Skill
 	response.ArtifactIDs = append(response.ArtifactIDs, command.ID)
 	return response, nil
 }
 
 func (s *Service) localChat(ctx context.Context, req ChatRequest) (ChatResponse, error) {
+	if req.Skill == knowledgeCardSkillName {
+		return ChatResponse{Mode: "local", Reply: "文献知识卡片需要配置模型 API 才能概括内容。请配置 GRAPH_AGENT_MODEL_URL、GRAPH_AGENT_MODEL 和对应凭据后重试；可在本次请求提供文献文本，或要求模型通过文献搜索寻找资料。"}, nil
+	}
+	if strings.Contains(req.Message, "知识卡片") || strings.Contains(strings.ToLower(req.Message), "knowledge card") {
+		return ChatResponse{Mode: "local", Reply: "此 skill 仅在你显式选择后启用。请勾选“制作文献知识卡片”，或以 $literature-knowledge-card 开头发送任务；普通文献搜索不会自动制卡。"}, nil
+	}
 	parsed := ParsePrompt(req.Message)
 	parsed.Seed = req.Seed
 	parsed.Store = true

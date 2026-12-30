@@ -61,13 +61,15 @@ function applyResult(data) {
   if(data.highlights?.length){state.highlights=data.highlights;$('taskStatus').textContent=data.highlights.map(h=>'图'+h.graph_index+'：'+(h.valid?JSON.stringify(h.identifying_code)+' 已高亮':h.error)).join('；')+(trace?' · 实际调用：'+trace:'');}
   else if(data.graphs?.length){$('taskStatus').textContent='已完成 · '+data.graphs.length+' 张图 · 逐图验证 · 两两非同构 · '+data.graphs.filter(g=>g.connected).length+' 张连通'+(trace?' · 实际调用：'+trace:'');}
   if(data.literature?.length)showLiterature(data.literature);
+  if(data.knowledge_cards?.length){showKnowledgeCards(data.knowledge_cards);$('taskStatus').textContent='已生成并保存 '+data.knowledge_cards.length+' 张文献知识卡片'+(trace?' · 实际调用：'+trace:'');}
 }
 async function send(event) {
   event?.preventDefault();if($('send').disabled)return;
   const message=$('prompt').value.trim();if(!message)return;
+  const skillFields=cardRequestFields();$('knowledgeSkill').checked=false;
   addMessage(message,'user');$('prompt').value='';$('send').disabled=true;$('send').textContent='执行中…';
   $('taskStatus').textContent='正在理解要求、调用工具和验证结果…';
-  try {const result=await api('/api/chat',{message,session_id:state.session});applyResult(result);addMessage(result.reply);if(!result.graphs?.length&&!result.highlights?.length)$('taskStatus').textContent='对话已完成，可继续提问。';}
+  try {const result=await api('/api/chat',{message,session_id:state.session,...skillFields});applyResult(result);addMessage(result.reply);if(!result.graphs?.length&&!result.highlights?.length&&!result.knowledge_cards?.length)$('taskStatus').textContent='对话已完成，可继续提问。';}
   catch(error){addMessage('执行失败：'+error.message);$('taskStatus').textContent='执行失败：'+error.message;}
   finally{$('send').disabled=false;$('send').textContent='执行任务 ↑';}
 }
@@ -75,6 +77,7 @@ $('chatForm').onsubmit=send;
 $('prompt').onkeydown=event=>{if(event.key==='Enter'&&(event.ctrlKey||event.metaKey))send(event);};
 document.querySelectorAll('[data-example]').forEach(button=>button.onclick=()=>{$('prompt').value=button.dataset.example;$('prompt').focus();});
 $('newChat').onclick=()=>{state.session='';localStorage.removeItem('graph-agent-session');$('messages').replaceChildren();addMessage('新对话已开始。上一轮数据仍保存在存储器中。');showGraphs([]);state.result=null;};
+$('newChat').addEventListener('click',()=>{$('knowledgeSkill').checked=false;$('knowledgeOutput').hidden=true;});
 $('generateForm').onsubmit=async event=>{
   event.preventDefault();const button=event.target.querySelector('button');button.disabled=true;
   try{const data=await api('/api/graphs/generate',{vertices:Number($('vertices').value),count:Number($('graphCount').value),triangle_free:$('triangleFree').checked,connected:$('connected').checked,store:true,session_id:state.session});applyResult(data);addMessage('按明确约束生成并验证了 '+data.graphs.length+' 张图。');}catch(error){addMessage(error.message);}finally{button.disabled=false;}
@@ -102,10 +105,11 @@ async function refreshStore(){
 }
 function renderStore(){
   const query=$('memorySearch').value.trim().toLowerCase();$('store').replaceChildren();
-  artifacts.filter(a=>['graph','program','image','command','note','literature'].includes(a.kind)&&(!query||[a.id,a.name,a.kind].join(' ').toLowerCase().includes(query))).forEach(a=>{
+  artifacts.filter(a=>['graph','program','image','command','note','literature','knowledge_card'].includes(a.kind)&&(!query||[a.id,a.name,a.kind].join(' ').toLowerCase().includes(query))).forEach(a=>{
     const row=document.createElement('div');row.className='store-row';
     row.innerHTML='<div><b>'+esc(a.name||a.id)+'</b><small>'+esc(a.id)+'</small></div><span class="type">'+esc(a.kind)+'</span><button class="secondary">读取</button>';
     row.querySelector('button').onclick=()=>{$('artifactID').value=a.id;$('artifactName').value=a.name;$('artifactKind').value=a.kind;$('artifactContent').value=typeof a.content==='string'?a.content:JSON.stringify(a.content,null,2);$('memoryStatus').textContent='正在编辑 '+a.id;};$('store').append(row);
+    if(a.kind==='knowledge_card'){const preview=document.createElement('button');preview.className='secondary';preview.textContent='查看卡片';preview.onclick=()=>{try{showKnowledgeCards([a.content]);view('workspace');}catch{$('memoryStatus').textContent='卡片内容格式已变更，请读取 JSON 检查。';}};row.append(preview);}
   });
   if(!$('store').children.length)$('store').textContent='暂无匹配内容。';
 }
@@ -127,6 +131,7 @@ function showLiterature(items){
     card.innerHTML='<h3>'+esc(item.title)+'</h3><p>'+esc((item.authors||[]).join(', '))+' '+esc(item.year||'')+' · '+esc(item.source)+'</p><p>'+esc(item.abstract||'')+'</p>';
     if(/^https?:\/\//i.test(item.url)){const a=document.createElement('a');a.href=item.url;a.target='_blank';a.rel='noreferrer';a.textContent='打开来源 ↗';card.append(a);}
     const save=document.createElement('button');save.className='secondary';save.textContent='保存资料';save.onclick=async()=>{try{await api('/api/store',{kind:'literature',name:item.title,content:item});save.textContent='已保存';save.disabled=true;}catch(e){save.textContent=e.message;}};card.append(save);$('literature').append(card);
+    const makeCard=document.createElement('button');makeCard.className='secondary';makeCard.textContent='制作知识卡片';makeCard.onclick=()=>chooseCardSource(item);card.append(makeCard);
   });if(!items.length)$('literature').textContent='没有找到结果。';
 }
 $('searchForm').onsubmit=async event=>{event.preventDefault();$('search').disabled=true;try{const data=await api('/api/search',{query:$('searchQuery').value,limit:5});showLiterature(data.results);}catch(e){$('literature').textContent='搜索失败：'+e.message;}finally{$('search').disabled=false;}};
